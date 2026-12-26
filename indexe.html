@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pour toi</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      background: #0d0b1a;
+      color: #fff;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    .etat {
+      text-align: center;
+      font-size: 0.85rem;
+      color: #90e0ef;
+      padding: 8px 12px 2px;
+      min-height: 24px;
+    }
+    canvas {
+      flex: 1;
+      width: 100%;
+      display: block;
+    }
+    .barre {
+      display: flex;
+      gap: 8px;
+      padding: 12px;
+      background: #15122b;
+      border-top: 1px solid #2b2554;
+    }
+    button {
+      flex: 1;
+      padding: 11px 8px;
+      border: 0;
+      border-radius: 10px;
+      background: #d6285f;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.sec { background: #262147; color: #00e5ff; }
+  </style>
+</head>
+<body>
+  <div class="etat" id="etat">Prêt</div>
+  <canvas id="scene"></canvas>
+  <div class="barre">
+    <button id="btnRelire">Relire</button>
+    <button class="sec" id="btnCopier">Copier</button>
+    <button class="sec" id="btnVoix">🔊 Écouter</button>
+  </div>
+
+  <script>
+    const MESSAGE =
+      "Salut, je t’écris un peu plus longuement que d’habitude, pas pour te faire une grande " +
+      "déclaration, mais pour poser les choses clairement. Au début, nos échanges étaient simples, " +
+      "et depuis quelque temps je n’ai plus que des « vu ». Je ne te cache pas que ça me frustre " +
+      "un peu : quand on prend le temps d’écrire avec respect, le silence laisse un petit goût amer. " +
+      "Je comprends aussi que tu aies tes raisons d’être prudente ou distante, et je ne te demande pas " +
+      "de te justifier par message. Je sais juste que les conversations écrites ont leurs limites et " +
+      "que la vraie discussion se fait rarement sur un écran. J’ai pris le temps de coder ce message " +
+      "exprès pour toi : tu n’as qu’à accéder à ma requête, et si tu es d’accord, on peut se voir un " +
+      "jour à l’université, juste quelques minutes, pour parler tranquillement. Dis-moi simplement " +
+      "quel moment te conviendrait.";
+
+    const PALETTE = ["#ff1e6e", "#ff4d8d", "#ff85b3", "#ffd166", "#ff9ebb", "#ffffff", "#f72585"];
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+    const etat = document.getElementById("etat");
+
+    let mots = [], idxMot = 0, timerMot = null, tick = 0;
+
+    const miniCoeurs = Array.from({ length: 9 }, (_, i) => ({
+      ratio: i < 6 ? 0.34 : 0.45,
+      angle: i < 6 ? (Math.PI * 2 * i) / 6 : 0.4 + i * 2.1,
+      vitesse: i < 6 ? 0.018 : -0.012,
+      taille: i < 6 ? 0.012 : 0.009,
+      phase: Math.random() * Math.PI * 2,
+      sat: i < 6 ? 0.5 : 1.2
+    }));
+
+    function resize() {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = canvas.clientWidth * dpr;
+      canvas.height = canvas.clientHeight * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    function tracerCoeur(cx, cy, echelle) {
+      ctx.beginPath();
+      for (let i = 0; i <= 360; i += 8) {
+        const t = (i * Math.PI) / 180;
+        const x = 16 * Math.pow(Math.sin(t), 3);
+        const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+        const px = cx + x * echelle;
+        const py = cy + y * echelle;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    }
+
+    function lancerTexte() {
+      clearTimeout(timerMot);
+      mots = MESSAGE.split(/\s+/);
+      idxMot = 0;
+      etat.textContent = "Lecture du message...";
+      const step = () => {
+        if (idxMot < mots.length) {
+          idxMot++;
+          timerMot = setTimeout(step, 170);
+        } else {
+          etat.textContent = "Message terminé";
+        }
+      };
+      step();
+    }
+
+    function boucle() {
+      tick++;
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      const cx = w / 2, cy = h / 2, base = Math.min(w, h);
+      ctx.clearRect(0, 0, w, h);
+
+      for (const m of miniCoeurs) {
+        m.angle += m.vitesse;
+        m.phase += 0.18;
+        const ox = cx + Math.cos(m.angle) * base * m.ratio;
+        const oy = cy + Math.sin(m.angle) * base * m.ratio * 0.72;
+        const lum = 0.5 + 0.5 * Math.sin(m.phase);
+        const sc = Math.max(0.35, base * m.taille * (0.8 + 0.35 * lum));
+        ctx.fillStyle = PALETTE[(tick + Math.floor(m.phase * 4)) % PALETTE.length];
+        tracerCoeur(ox, oy, sc);
+        ctx.fill();
+
+        m.sat += 0.09;
+        const sx = ox + Math.cos(m.sat) * Math.max(12, base * 0.055);
+        const sy = oy + Math.sin(m.sat) * Math.max(12, base * 0.055) * 0.8;
+        ctx.fillStyle = "#ffd166";
+        tracerCoeur(sx, sy, Math.max(0.16, sc * 0.35));
+        ctx.fill();
+      }
+
+      const pulse = 1 + 0.05 * Math.sin(tick * 0.16);
+      const echelle = (base / 39) * pulse;
+      tracerCoeur(cx, cy, echelle * 1.11);
+      ctx.strokeStyle = PALETTE[tick % PALETTE.length];
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      tracerCoeur(cx, cy, echelle);
+      ctx.fillStyle = tick % 6 < 3 ? "#b5174b" : "#8f0d3a";
+      ctx.fill();
+
+      ctx.fillStyle = "#00e5ff";
+      ctx.font = `bold ${Math.max(9, Math.min(13, base * 0.028))}px system-ui`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const texte = mots.slice(0, idxMot).join(" ");
+      const maxW = Math.min(w * 0.52, 240);
+      const lignes = [];
+      let ligne = "";
+      for (const mot of texte.split(" ")) {
+        const essai = ligne ? ligne + " " + mot : mot;
+        if (ctx.measureText(essai).width > maxW && ligne) {
+          lignes.push(ligne);
+          ligne = mot;
+        } else {
+          ligne = essai;
+        }
+      }
+      if (ligne) lignes.push(ligne);
+      const lh = 15;
+      const startY = cy - ((lignes.length - 1) * lh) / 2;
+      lignes.forEach((l, i) => ctx.fillText(l, cx, startY + i * lh));
+
+      requestAnimationFrame(boucle);
+    }
+
+    document.getElementById("btnRelire").onclick = lancerTexte;
+    document.getElementById("btnCopier").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(MESSAGE);
+        etat.textContent = "Message copié !";
+      } catch {
+        etat.textContent = "Copie impossible sur ce navigateur";
+      }
+    };
+    document.getElementById("btnVoix").onclick = () => {
+      if (!("speechSynthesis" in window)) {
+        etat.textContent = "Voix non supportée ici";
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(MESSAGE);
+      u.lang = "fr-FR";
+      u.onend = () => { etat.textContent = "Lecture audio terminée"; };
+      etat.textContent = "Lecture audio en cours...";
+      window.speechSynthesis.speak(u);
+    };
+
+    lancerTexte();
+    boucle();
+  </script>
+</body>
+</html>
